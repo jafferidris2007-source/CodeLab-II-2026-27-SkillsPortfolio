@@ -1,6 +1,10 @@
+import os, sys
 import tkinter as tk
 import random
-from PIL import Image, ImageTk #NEW - Pillow (pip install pillow) lets the background pictures resize smoothly.
+from PIL import Image, ImageTk, ImageFont #NEW - Pillow (pip install pillow) lets the background pictures resize smoothly.
+import pygame #NEW - pygame (pip install pygame) plays the music and sound effects.
+
+os.chdir(os.path.dirname(os.path.abspath(__file__))) #NEW - makes the pictures, sounds and fonts load from this script's folder.
 
 # All the Variables used to keep track of the quiz.
 difficulty = "" #This variable will store the player's chosen difficulty.
@@ -16,7 +20,6 @@ page = 1 #NEW - This variable stores which of the six pages is showing.
 
 #NEW - Colours and font taken from the Surf Maths example.
 INK, RED, SEA, GREEN, SAND = "#183c46", "#ab3f2e", "#096879", "#1b7f4b", "#ecd199"
-FONT = "Trebuchet MS"
 DESIGN_W, DESIGN_H = 1920, 1080 #The size the background pictures were drawn at. Every box below uses this size.
 
 #NEW - Page 6 (results) uses the same picture as page 5.
@@ -29,6 +32,43 @@ root.title("Math Challenge")#Used to display Math challenge at the top of the wi
 root.geometry("960x540")#Creates the window with how many pixels (same 16:9 shape as the pictures).
 root.minsize(480, 270)
 root.configure(bg=SAND)
+
+#NEW - Window icon. thumbnail() shrinks the picture to a suitable icon size; icon_photo must stay stored so it isn't deleted.
+try:
+    icon = Image.open("Easyboard-removebg-preview.png").convert("RGBA")
+    icon.thumbnail((64, 64))
+    icon_photo = ImageTk.PhotoImage(icon)
+    root.iconphoto(True, icon_photo)
+except Exception as error:
+    print("Could not load the window icon:", error)
+
+#NEW - Loads a font file so Tkinter can use it. Windows registers it for this program only;
+#macOS/Linux need tkextrafont (pip install tkextrafont). It returns the font's name (or Arial if loading fails).
+def loadFont(path):
+    path = os.path.abspath(path)
+    try:
+        family = ImageFont.truetype(path, 12).getname()[0] #Reads the real font name from the file.
+        if sys.platform.startswith("win"):
+            import ctypes
+            ctypes.windll.gdi32.AddFontResourceExW(path, 0x10, 0)
+        else:
+            import importlib
+            Font = importlib.import_module("tkextrafont").Font
+            Font(file=path, family=family)
+        return family
+    except Exception as error:
+        print("Could not load", path, ":", error)
+        return "Arial"
+
+FONT = loadFont("Matcha_World.ttf") #Used for all the text (chunky and rounded, so it suits the beach pictures and the numbers are easy to read).
+BUTTON_FONT = loadFont("Starborn.ttf") #Used for all the buttons.
+
+#NEW - Sounds. Music loops forever with play(-1); the two sound effects are played when needed.
+pygame.mixer.init()
+pygame.mixer.music.load("Fortnite_Coral_Chorus.mp3")
+pygame.mixer.music.play(-1)
+pop_sound = pygame.mixer.Sound("bubble-pop.mp3")
+hover_sound = pygame.mixer.Sound("button-hover-sound.mp3")
 
 #NEW - One canvas fills the window. The background picture and the progress bar are drawn on it.
 screen = tk.Canvas(root, bg=SAND, highlightthickness=0)
@@ -45,8 +85,10 @@ def addWidget(widget, pages, box, size, bold=True):
 
 #NEW - Creates a button that blends into the picture (its face is cut out of the background).
 def makeButton(text, command, color="white"):
-    return tk.Button(screen, text=text, command=command, compound="center", fg=color, activeforeground=color,
-                     bd=0, highlightthickness=0, relief="flat", cursor="hand2")
+    button = tk.Button(screen, text=text, command=lambda: (pop_sound.play(), command()), compound="center", fg=color,
+                       activeforeground=color, bd=0, highlightthickness=0, relief="flat", cursor="hand2")
+    button.bind("<Enter>", lambda event: hover_sound.play()) #Plays once each time the mouse moves onto the button.
+    return button
 
 
 #All the TKinter Label's, that are uesd to display text inside a window.
@@ -112,7 +154,7 @@ def layout():
             widget.place_forget()
             continue
         bw, bh = round((x2 - x1) * scale), round((y2 - y1) * scale)
-        widget.config(font=(FONT, -max(8, round(size * scale)), "bold" if bold else "normal"))
+        widget.config(font=(BUTTON_FONT if isinstance(widget, tk.Button) else FONT, -max(8, round(size * scale)), "normal")) #These fonts are already heavy, so no extra bold.
         if not isinstance(widget, tk.Entry):
             widget.image = ImageTk.PhotoImage(source.crop((x1, y1, x2, y2)).resize((bw, bh), Image.LANCZOS))
             widget.config(image=widget.image, wraplength=bw - 10)
@@ -336,9 +378,9 @@ def playAgain():
 start_button = addWidget(makeButton("Start", displayMenu), (1,), (728, 764, 1198, 885), 46)
 
 #Page 2 - one button over each surfboard.
-button_Easy = addWidget(makeButton("Easy", choose_easy), (2,), (440, 418, 845, 548), 40)
-button_Medium = addWidget(makeButton("Moderate", choose_medium), (2,), (432, 584, 852, 718), 40)
-button_Hard = addWidget(makeButton("Advanced", choose_hard), (2,), (428, 768, 858, 903), 40)
+button_Easy = addWidget(makeButton("Easy", choose_easy, "#E8FFE8"), (2,), (440, 418, 845, 548), 40)
+button_Medium = addWidget(makeButton("Moderate", choose_medium, "#ffffe1"), (2,), (432, 584, 852, 718), 40)
+button_Hard = addWidget(makeButton("Advanced", choose_hard, "#cebfbf"), (2,), (428, 768, 858, 903), 40)
 
 #Page 3 - Paddle Out, over the red button shape.
 paddle_button = addWidget(makeButton("Paddle Out", paddleOut), (3,), (709, 832, 1180, 952), 46)
