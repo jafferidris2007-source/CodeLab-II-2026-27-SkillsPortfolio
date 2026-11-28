@@ -1,10 +1,10 @@
 import os, sys
 import tkinter as tk
 import random
-from PIL import Image, ImageTk, ImageFont #NEW - Pillow (pip install pillow) lets the background pictures resize smoothly.
-import pygame #NEW - pygame (pip install pygame) plays the music and sound effects.
+from PIL import Image, ImageTk, ImageFont, ImageDraw #Pillow (pip install pillow) lets the background pictures resize smoothly.
+import pygame #music and sound effects.
 
-os.chdir(os.path.dirname(os.path.abspath(__file__))) #NEW - makes the pictures, sounds and fonts load from this script's folder.
+os.chdir(os.path.dirname(os.path.abspath(__file__))) #makes the pictures, sounds and fonts load from this script's folder.
 
 # All the Variables used to keep track of the quiz.
 difficulty = "" #This variable will store the player's chosen difficulty.
@@ -16,24 +16,23 @@ attempts = 0 #This variable will keep track of how many times the player has att
 score = 0 #This variable will store the player's total points throughout the game.
 question_number = 0 #This variable will track which question the player is currently in.
 question_finished = False
-page = 1 #NEW - This variable stores which of the six pages is showing.
+page = 1 #This variable stores which of the six pages is showing.
 
-#NEW - Colours and font taken from the Surf Maths example.
+#Colours and font.
 INK, RED, SEA, GREEN, SAND = "#183c46", "#ab3f2e", "#096879", "#1b7f4b", "#ecd199"
 DESIGN_W, DESIGN_H = 1920, 1080 #The size the background pictures were drawn at. Every box below uses this size.
 
-#NEW - Page 6 (results) uses the same picture as page 5.
 BACKGROUNDS = {1: "Math-Quiz_first-page.png", 2: "Math-Quiz_second-page.png", 3: "Math-Quiz_third-page.png",
                4: "Math-Quiz_fourth-page.png", 5: "Math-Quiz_fifth-page.png", 6: "Math-Quiz_fifth-page.png"}
 
 #Creates the main application window.
 root = tk.Tk()#Creates the window.
 root.title("Math Challenge")#Used to display Math challenge at the top of the window.
-root.geometry("960x540")#Creates the window with how many pixels (same 16:9 shape as the pictures).
+root.geometry("960x540")#Creates the window with how many pixels.
 root.minsize(480, 270)
 root.configure(bg=SAND)
 
-#NEW - Window icon. thumbnail() shrinks the picture to a suitable icon size; icon_photo must stay stored so it isn't deleted.
+#Window icon. thumbnail() shrinks the picture to a suitable icon size; icon_photo must stay stored so it isn't deleted.
 try:
     icon = Image.open("Easyboard-removebg-preview.png").convert("RGBA")
     icon.thumbnail((64, 64))
@@ -42,8 +41,7 @@ try:
 except Exception as error:
     print("Could not load the window icon:", error)
 
-#NEW - Loads a font file so Tkinter can use it. Windows registers it for this program only;
-#macOS/Linux need tkextrafont (pip install tkextrafont). It returns the font's name (or Arial if loading fails).
+#Loads a font file so Tkinter can use it. Windows registers it for this program only.
 def loadFont(path):
     path = os.path.abspath(path)
     try:
@@ -63,103 +61,197 @@ def loadFont(path):
 FONT = loadFont("Matcha_World.ttf") #Used for all the text (chunky and rounded, so it suits the beach pictures and the numbers are easy to read).
 BUTTON_FONT = loadFont("Starborn.ttf") #Used for all the buttons.
 
-#NEW - Sounds. Music loops forever with play(-1); the two sound effects are played when needed.
+#Sounds. Music loops forever with play(-1); the two sound effects are played when needed.
 pygame.mixer.init()
 pygame.mixer.music.load("Fortnite_Coral_Chorus.mp3")
 pygame.mixer.music.play(-1)
 pop_sound = pygame.mixer.Sound("bubble-pop.mp3")
 hover_sound = pygame.mixer.Sound("button-hover-sound.mp3")
 
-#NEW - One canvas fills the window. The background picture and the progress bar are drawn on it.
+#One canvas fills the window. The background picture and the progress bar are drawn on it.
 screen = tk.Canvas(root, bg=SAND, highlightthickness=0)
 screen.pack(fill="both", expand=True)
 bg_item = screen.create_image(0, 0, anchor="nw")
 
-widgets = [] #NEW - every label/entry/button is stored here so it can be repositioned when the window is resized.
+widgets = [] #Every label,entry and button is stored here so it can be repositioned when the window is resized.
 loaded = {}
+shown = None #The background picture currently on screen (used for the page-change fade).
+fade_job = None #The running page-change fade (None when there isn't one).
+bar_shown = bar_target = 0 #the progress bar's current (animated) fill.
+glide_job = None
+ENTRY_BOX = (800, 515, 1120, 610)
 
-#NEW - Registers a widget with the pages it appears on, its box (x1, y1, x2, y2) in picture coordinates and its text size.
+#Registers a widget with the pages it appears on, its box in picture coordinates and its text size.
 def addWidget(widget, pages, box, size, bold=True):
     widgets.append((widget, pages, box, size, bold))
     return widget
 
-#NEW - Creates a button that blends into the picture (its face is cut out of the background).
-def makeButton(text, command, color="white"):
+#Creates a button that blends into the picture.
+#On hover the button's text changes to hover_color and returns to its normal colour when the mouse leaves.
+def makeButton(text, command, color="white", hover_color="#FAF7C2"):
     button = tk.Button(screen, text=text, command=lambda: (pop_sound.play(), command()), compound="center", fg=color,
-                       activeforeground=color, bd=0, highlightthickness=0, relief="flat", cursor="hand2")
-    button.bind("<Enter>", lambda event: hover_sound.play()) #Plays once each time the mouse moves onto the button.
+                       activeforeground=hover_color, bd=0, highlightthickness=0, relief="flat", cursor="hand2")
+    button.normal_color = color #Remembered so layout() can reset the colour if a page change happens while hovering.
+    button.bind("<Enter>", lambda event: (hover_sound.play(), button.config(fg=hover_color))) #Sound plays once each time the mouse moves onto the button.
+    button.bind("<Leave>", lambda event: button.config(fg=color))
     return button
 
 
 #All the TKinter Label's, that are uesd to display text inside a window.
 #The titles are already in the background pictures, so there is no title label any more.
 
-#To display "Question 3 of 10" (NEW).
-progress_label = addWidget(tk.Label(screen, compound="center", bd=0, fg=INK), (5, 6), (470, 175, 950, 245), 40)
+#To display "Question 3 of 10". It sits on the teal pill drawn in decorate().
+progress_label = addWidget(tk.Label(screen, compound="center", bd=0, fg="white"), (5, 6), (470, 150, 930, 235), 40)
 
 #To display the instructions and feedback.
-question_label = addWidget(tk.Label(screen, text="", compound="center", bd=0, fg=SEA), (5, 6), (450, 605, 1470, 735), 40, False)
+question_label = addWidget(tk.Label(screen, text="", compound="center", bd=0, fg=SEA), (5, 6),
+                           {5: (490, 625, 1430, 720), 6: (490, 350, 1430, 440)}, {5: 36, 6: 60}, False)
 
-#To Display the current maths question.
-problem_label = addWidget(tk.Label(screen, text="", compound="center", bd=0, fg=INK), (5, 6), (450, 330, 1470, 470), 86)
+#To Display the current maths question. On page 6 it shows the final score.
+problem_label = addWidget(tk.Label(screen, text="", compound="center", bd=0, fg=INK), (5, 6),
+                          {5: (490, 350, 1430, 500), 6: (490, 450, 1430, 630)}, {5: 100, 6: 76})
 
-#To display the player's current score.
-score_label = addWidget(tk.Label(screen, text="Score: 0", compound="center", bd=0, fg=RED), (5, 6), (970, 175, 1450, 245), 40)
+#To display the player's current score. It sits on the coral pill drawn in decorate().
+score_label = addWidget(tk.Label(screen, text="Score: 0", compound="center", bd=0, fg="white"), (5, 6), (990, 150, 1450, 235), 40)
 
 #It creates an input box so the player's can answer.
 answer_entry = addWidget(tk.Entry(screen, justify="center", bg="white", fg=INK, relief="flat",
                                   highlightthickness=3, highlightcolor=SEA, highlightbackground="#eaa96b"),
-                         (5,), (800, 490, 1120, 585), 56, False)
+                         (5,), ENTRY_BOX, 56, False)
+
+#Volume control (top-right of every page): one slider that sets the music AND the button sounds.
+volume_panel = tk.Frame(screen, bg="#fff3cb", highlightthickness=4, highlightbackground="#eaa96b")
+volume_panel.pack_propagate(False)
+volume_label = tk.Label(volume_panel, text="", bg="#fff3cb", fg=INK)
+volume_label.pack(fill="x", pady=(4, 0))
+
+def setVolume(value):
+    volume = float(value) / 100
+    volume_label.config(text="Volume: " + str(int(float(value))) + "%")
+    pygame.mixer.music.set_volume(volume) #Changes the music instantly.
+    pop_sound.set_volume(volume) #and both button sounds.
+    hover_sound.set_volume(volume)
+
+volume_scale = tk.Scale(volume_panel, from_=0, to=100, orient="horizontal", showvalue=False, command=setVolume,
+                        bd=0, highlightthickness=0, relief="flat", sliderrelief="flat", troughcolor="#37aaa9",
+                        bg="#ef5350", activebackground="#ff7b6e", cursor="hand2")
+volume_scale.pack(fill="x", padx=12, pady=(2, 8))
+volume_scale.bind("<ButtonRelease-1>", lambda event: pop_sound.play()) #Lets the player hear the new sound-effect level.
+volume_scale.set(60)
 
 
 #All the Tkinter Functions
 
-#NEW - Shows feedback in the feedback label; green for good news, red for bad news.
+#Shows feedback in the feedback label; green for good news, red for bad news.
 def feedback(text, color=RED):
     question_label.config(text=text, fg=color)
 
-#NEW - Draws the progress bar. It only counts questions that are FINISHED (correct, or both attempts used).
-def updateProgress():
+#Paints the beach-style panels onto the page 5/6 picture (before it is resized), so the labels and
+#buttons that are cut out of this picture blend in perfectly at every window size.
+def decorate(image, number):
+    d = ImageDraw.Draw(image)
+    d.rounded_rectangle((490, 348, 1450, 748), 60, fill="#d9a85f") #Shadow of the question card.
+    d.rounded_rectangle((480, 335, 1440, 735), 60, fill="#fffaf0", outline="#eaa96b", width=6) #The question card.
+    for x1, x2, color in ((470, 930, SEA), (990, 1450, "#e05a47")): #The "Question" pill and the "Score" pill.
+        d.rounded_rectangle((x1 + 6, 156, x2 + 6, 241), 42, fill="#d9a85f")
+        d.rounded_rectangle((x1, 150, x2, 235), 42, fill=color, outline="white", width=5)
+    if number == 5: #The Quit button's pill (page 5 only, so page 6 doesn't show an empty pill).
+        d.rounded_rectangle((476, 791, 696, 871), 40, fill="#d9a85f")
+        d.rounded_rectangle((470, 785, 690, 865), 40, fill=SEA, outline="white", width=5)
+    return image
+
+#Gets a page's background picture at its original size (page 5 and 6 get their panels added once).
+def getSource(number):
+    if number not in loaded: #Stored per page, because page 5 and 6 now have slightly different decorations.
+        image = Image.open(BACKGROUNDS[number]).convert("RGB").resize((DESIGN_W, DESIGN_H))
+        loaded[number] = decorate(image, number) if number in (5, 6) else image
+    return loaded[number]
+
+#Draws the progress bar at its current animated fill.
+def drawBar():
     screen.delete("bar")
-    if page not in (5, 6):
+    if page not in (5, 6) or fade_job:
         return
-    done = max(0, question_number - (0 if question_finished else 1))
-    progress_label.config(text="Quiz complete!" if page == 6 else "Question " + str(question_number) + " of 10")
     x1, x2, y, thick = 500, 1420, 290, 30
     X, Y = lambda v: left + v * scale, top + y * scale
     screen.create_line(X(x1), Y, X(x2), Y, width=thick * scale, capstyle="round", fill="#e3bd7c", tags="bar")
-    if done:
-        end = x1 + (x2 - x1) * done / 10
+    if bar_shown > 0.01:
+        end = x1 + (x2 - x1) * bar_shown / 10
         screen.create_line(X(x1), Y, X(end), Y, width=thick * scale, capstyle="round", fill="#37aaa9", tags="bar")
         r = thick * 0.75 * scale
         screen.create_oval(X(end) - r, Y - r, X(end) + r, Y + r, fill="#ef5350", outline="white", width=3, tags="bar")
 
-#NEW - Resizes the background and repositions every widget for the current page and window size.
+#Makes the progress bar glide smoothly towards its target instead of jumping.
+def glide():
+    global bar_shown, glide_job
+    if glide_job:
+        root.after_cancel(glide_job)
+        glide_job = None
+    drawBar()
+    if abs(bar_target - bar_shown) > 0.01:
+        bar_shown += (bar_target - bar_shown) * 0.2
+        glide_job = root.after(16, glide)
+    else:
+        bar_shown = bar_target
+
+#Updates the progress bar. It only counts questions that are FINISHED if its correct, or when both attempts are used.
+def updateProgress():
+    global bar_shown, bar_target
+    if page not in (5, 6):
+        bar_shown = bar_target = 0 #The bar starts empty again for the next game.
+        screen.delete("bar")
+        return
+    bar_target = max(0, question_number - (0 if question_finished else 1))
+    progress_label.config(text="Quiz complete!" if page == 6 else "Question " + str(question_number) + " of 10")
+    glide()
+
+#A quick left-right shake of the answer box when the answer is wrong.
+def shake(step=0):
+    x = round(left + ENTRY_BOX[0] * scale)
+    if step < 8:
+        answer_entry.place_configure(x=x + round((-1) ** step * 14 * scale * (1 - step / 8)))
+        root.after(35, shake, step + 1)
+    else:
+        answer_entry.place_configure(x=x)
+
+#Resizes the background and repositions every widget for the current page and window size.
 def layout():
-    global scale, left, top, bg_photo
+    global scale, left, top, bg_photo, shown, fade_job
     w, h = screen.winfo_width(), screen.winfo_height()
     if w < 100 or h < 100:
         return
-    scale = min(w / DESIGN_W, h / DESIGN_H) #Keeps the 16:9 shape, so the buttons always line up with the artwork.
+    if fade_job: #A resize during a page fade simply finishes the fade.
+        root.after_cancel(fade_job)
+        fade_job = None
+    scale = min(w / DESIGN_W, h / DESIGN_H) 
     left, top = (w - DESIGN_W * scale) / 2, (h - DESIGN_H * scale) / 2
-    name = BACKGROUNDS[page]
-    if name not in loaded:
-        loaded[name] = Image.open(name).convert("RGB").resize((DESIGN_W, DESIGN_H))
-    source = loaded[name]
-    bg_photo = ImageTk.PhotoImage(source.resize((round(DESIGN_W * scale), round(DESIGN_H * scale)), Image.LANCZOS))
+    source = getSource(page)
+    shown = source.resize((round(DESIGN_W * scale), round(DESIGN_H * scale)), Image.LANCZOS)
+    bg_photo = ImageTk.PhotoImage(shown)
     screen.itemconfig(bg_item, image=bg_photo)
     screen.coords(bg_item, left, top)
-    for widget, pages, (x1, y1, x2, y2), size, bold in widgets:
+    for widget, pages, box, size, bold in widgets:
         if page not in pages:
             widget.place_forget()
             continue
+        x1, y1, x2, y2 = box[page] if isinstance(box, dict) else box
+        size = size[page] if isinstance(size, dict) else size
         bw, bh = round((x2 - x1) * scale), round((y2 - y1) * scale)
-        widget.config(font=(BUTTON_FONT if isinstance(widget, tk.Button) else FONT, -max(8, round(size * scale)), "normal")) #These fonts are already heavy, so no extra bold.
+        widget.config(font=(BUTTON_FONT if isinstance(widget, tk.Button) else FONT, -max(8, round(size * scale)), "normal")) 
+        if isinstance(widget, tk.Button):
+            widget.config(fg=widget.normal_color)
         if not isinstance(widget, tk.Entry):
-            widget.image = ImageTk.PhotoImage(source.crop((x1, y1, x2, y2)).resize((bw, bh), Image.LANCZOS))
+            face = source.crop((x1, y1, x2, y2)).resize((bw, bh), Image.LANCZOS)
+            widget.image = ImageTk.PhotoImage(face)
             widget.config(image=widget.image, wraplength=bw - 10)
         widget.place(x=round(left + x1 * scale), y=round(top + y1 * scale), width=bw, height=bh)
+    #The volume panel stays in the top-right corner and scales with the window.
+    volume_panel.place(x=round(left + 1540 * scale), y=round(top + 20 * scale), width=round(360 * scale), height=round(110 * scale))
+    volume_label.config(font=(FONT, -max(8, round(34 * scale))))
+    volume_scale.config(width=max(8, round(28 * scale)), sliderlength=max(14, round(44 * scale)))
     updateProgress()
+    if page == 5:
+        answer_entry.focus_set()
 
 resize_job = None
 def onResize(event):
@@ -168,11 +260,39 @@ def onResize(event):
         root.after_cancel(resize_job)
     resize_job = root.after(40, layout)
 
-#NEW - Switches to page 1-6.
+#Cross-fades from the page on screen to the new page. The widgets are hidden during the fade
+#and appear when it finishes.
+def fadeTo(number):
+    global page, fade_job, bg_photo
+    if fade_job:
+        root.after_cancel(fade_job)
+    old = shown
+    page = number
+    new = getSource(number).resize(old.size, Image.LANCZOS)
+    screen.delete("bar")
+    for widget, *rest in widgets:
+        widget.place_forget()
+
+    def step(i=1):
+        global fade_job, bg_photo
+        if i > 12:
+            fade_job = None
+            layout()
+            return
+        t = i / 12
+        bg_photo = ImageTk.PhotoImage(Image.blend(old, new, t * t * (3 - 2 * t))) #Smooth start and end.
+        screen.itemconfig(bg_item, image=bg_photo)
+        fade_job = root.after(20, step, i + 1)
+    step()
+
+#Switches to page 1-6 with a fade, except for the very first page.
 def showPage(number):
     global page
-    page = number
-    layout()
+    if shown is not None and number != page:
+        fadeTo(number)
+    else:
+        page = number
+        layout()
     if page == 5:
         answer_entry.focus_set()
 
@@ -198,7 +318,7 @@ def choose_hard():
     difficulty = "Advanced"
     showPage(3)
 
-#NEW - Page 3 -> page 4 (ready screen) -> page 5 (the quiz) after 2.5 seconds.
+#Page 3 -> page 4 (ready screen) -> page 5 (the quiz) after 2.5 seconds.
 def paddleOut():
     showPage(4)
     root.after(2500, startQuiz)
@@ -313,6 +433,7 @@ def isCorrect():
     else:
         #It increase's the number of attempts after a wrong answer
         attempts += 1
+        shake() #Shakes the answer box.
 
         if attempts < 2:
             feedback("Incorrect! Try again. One attempt left!")
@@ -327,6 +448,8 @@ def isCorrect():
 
 #It move's to the next question or finish the quiz.
 def nextQuestion():
+    if page != 5: #does nothing if the player pressed Quit during the 1-second pause.
+        return
     if question_number < 10:
         displayProblem()
 
@@ -380,7 +503,7 @@ start_button = addWidget(makeButton("Start", displayMenu), (1,), (728, 764, 1198
 #Page 2 - one button over each surfboard.
 button_Easy = addWidget(makeButton("Easy", choose_easy, "#E8FFE8"), (2,), (440, 418, 845, 548), 40)
 button_Medium = addWidget(makeButton("Moderate", choose_medium, "#ffffe1"), (2,), (432, 584, 852, 718), 40)
-button_Hard = addWidget(makeButton("Advanced", choose_hard, "#cebfbf"), (2,), (428, 768, 858, 903), 40)
+button_Hard = addWidget(makeButton("Advanced", choose_hard, "#fbeeee"), (2,), (428, 768, 858, 903), 40)
 
 #Page 3 - Paddle Out, over the red button shape.
 paddle_button = addWidget(makeButton("Paddle Out", paddleOut), (3,), (709, 832, 1180, 952), 46)
@@ -391,7 +514,10 @@ submit_button = addWidget(makeButton("Check Answer", isCorrect), (5,), (728, 765
 #Page 6 - the button that allows the player to replay the quiz.
 replay_button = addWidget(makeButton("Play Again", playAgain), (6,), (728, 765, 1198, 885), 46)
 
-#NEW - Pressing Enter also checks the answer (only on page 5).
+#Page 5 - the Quit button. It resets the quiz and goes back to the difficulty page (playAgain does exactly that); it does NOT close the program.
+quit_button = addWidget(makeButton("Quit", playAgain), (5,), (470, 785, 690, 865), 36)
+
+#Pressing Enter also checks the answer (only on page 5).
 root.bind("<Return>", lambda event: isCorrect() if page == 5 else None)
 screen.bind("<Configure>", onResize)
 
