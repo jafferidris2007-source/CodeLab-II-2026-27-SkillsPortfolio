@@ -1,4 +1,4 @@
-"""Heat Sheet - Student Marks Manager (Part 1: functional version). Run with Python 3.
+"""Heat Sheet - Student Marks Manager (Part 2: improvements and new features). Run with Python 3.
 Reads studentMarks.txt and keeps a JSON copy of it in the same folder."""
 import csv
 import json
@@ -11,9 +11,21 @@ from tkinter import filedialog, messagebox, ttk
 
 #The marks file is in the same folder as this script, so it works wherever the program is launched from.
 MARKS = Path(__file__).resolve().with_name("studentMarks.txt")
+HERE = MARKS.parent#The script's folder. The icon and sound are loaded from here too.
 
 #The colours used in the app: paper, dark text, ocean blue and a light foam green.
 PAPER, INK, OCEAN, FOAM = "#fffaf0", "#12383e", "#145d64", "#d7ebe5"
+GOLD, CORAL = "#ffdc91", "#983f30"#Two extra colours from the logo and the error text, used for buttons.
+
+#This loads the click sound with pygame (pip install pygame).
+#If pygame isn't installed or the file is missing the program still runs, it just has no sound.
+try:
+    import pygame
+    pygame.mixer.init()
+    CLICK = next(pygame.mixer.Sound(str(p)) for p in (HERE / "Student-Manager-click.wav", HERE / "Student-Manager-click.mp3") if p.exists())
+except Exception as error:
+    CLICK = None
+    print("Click sound unavailable:", error)
 
 
 #This class stores everything about one student.
@@ -24,7 +36,7 @@ class Student:
     marks: tuple#The three coursework marks, each out of 20.
     exam: int#The exam mark out of 100.
 
-    #The three coursework marks added together out of 60 .
+    #The three coursework marks added together (out of 60).
     @property
     def coursework(self):
         return sum(self.marks)
@@ -107,6 +119,35 @@ class MarkStudio:
         root.minsize(600, 390)
         root.configure(bg=PAPER)
 
+        #This sets the window icon (top-left of the title bar). True makes the pop-up windows use it too.
+        try:
+            self.icon = tk.PhotoImage(file=str(HERE / "Student_Manager.png"))#Stored on self so Python doesn't delete it.
+            root.iconphoto(True, self.icon)
+        except tk.TclError as error:
+            print("Could not load Student_Manager.png:", error)
+
+        #Every time a mouse button is pressed anywhere in the app, click() runs and plays the sound if it was a button.
+        root.bind_all("<ButtonPress-1>", self.click)
+
+        #All the colours and fonts are set up here, before the widgets are made.
+        style = ttk.Style(root)
+        style.theme_use("clam")
+
+        #This makes a flat button style that gets lighter when the mouse is over it or it is pressed.
+        def button_style(name, bg, fg, hover):
+            style.configure(name, background=bg, foreground=fg, font=("Segoe UI", 10, "bold"), padding=(14, 7),
+                            borderwidth=0, relief="flat", focuscolor=bg)
+            style.map(name, background=[("disabled", "#d3ddd8"), ("pressed", hover), ("active", hover)],
+                      foreground=[("disabled", "#8a9a95")])
+        button_style("Heat.TButton", OCEAN, PAPER, "#1d7a82")#Main buttons.
+        button_style("Gold.TButton", GOLD, INK, "#ffeab8")#Open file button (sits on the dark header).
+        button_style("Soft.TButton", FOAM, INK, "#bfdcd3")#Reload and Cancel buttons.
+        button_style("Danger.TButton", CORAL, PAPER, "#b5503f")#Delete button.
+        style.configure("Heat.Treeview", font=("Segoe UI", 11), rowheight=32,
+                        background=PAPER, fieldbackground=PAPER, foreground=INK, borderwidth=0)
+        style.configure("Heat.Treeview.Heading", background=FOAM, foreground=INK, relief="flat")
+        style.map("Heat.Treeview", background=[("selected", OCEAN)], foreground=[("selected", PAPER)])
+
         #The blue bar at the top with the little wave logo, the title and the file buttons.
         mast = tk.Frame(root, bg=OCEAN, padx=20, pady=12)
         mast.pack(fill="x")
@@ -117,8 +158,9 @@ class MarkStudio:
                              smooth=True, fill="#ffdc91", width=2)
         tk.Label(mast, text="Heat Sheet", font=("Georgia", 25, "italic"),
                  bg=OCEAN, fg=PAPER).pack(side="left")
-        ttk.Button(mast, text="Open file…", command=self.open_file).pack(side="right")
-        ttk.Button(mast, text="Reload", command=lambda: self.open_file(self.source)).pack(side="right", padx=6)
+        ttk.Button(mast, text="Open file…", style="Gold.TButton", cursor="hand2", command=self.open_file).pack(side="right")
+        ttk.Button(mast, text="Reload", style="Soft.TButton", cursor="hand2",
+                   command=lambda: self.open_file(self.source)).pack(side="right", padx=6)
 
         #The row under the header: Class / Highest / Lowest buttons and the drop-down to pick one student.
         bar = tk.Frame(root, bg=PAPER, padx=16, pady=12)
@@ -131,14 +173,6 @@ class MarkStudio:
         self.picker = ttk.Combobox(bar, state="readonly", width=22)
         self.picker.pack(side="right")
         self.picker.bind("<<ComboboxSelected>>", self.individual)
-
-        #The colours and fonts for the table.
-        style = ttk.Style(root)
-        style.theme_use("clam")
-        style.configure("Heat.Treeview", font=("Segoe UI", 11), rowheight=32,
-                        background=PAPER, fieldbackground=PAPER, foreground=INK, borderwidth=0)
-        style.configure("Heat.Treeview.Heading", background=FOAM, foreground=INK, relief="flat")
-        style.map("Heat.Treeview", background=[("selected", OCEAN)], foreground=[("selected", PAPER)])
 
         #The table that shows the students. Clicking a heading sorts by that column.
         sheet = tk.Frame(root, bg=PAPER)
@@ -165,10 +199,11 @@ class MarkStudio:
         actions = tk.Frame(root, bg=PAPER)
         actions.pack(fill="x", padx=16, pady=(6, 0))
         self.buttons = []
-        for title, action in (("Add student", self.edit), ("Update selected", lambda: self.edit(self.selected())),
-                              ("Delete selected", self.delete)):
-            button = ttk.Button(actions, text=title, command=action, state="disabled")
-            button.pack(side="left", padx=(0, 6))
+        for title, action, look in (("Add student", self.edit, "Heat.TButton"),
+                                    ("Update selected", lambda: self.edit(self.selected()), "Heat.TButton"),
+                                    ("Delete selected", self.delete, "Danger.TButton")):#Delete is red so it stands out.
+            button = ttk.Button(actions, text=title, command=action, state="disabled", style=look, cursor="hand2")
+            button.pack(side="left", padx=(0, 8))
             self.buttons.append(button)
 
         #The line at the bottom with the file name, number of students and the class average.
@@ -177,6 +212,15 @@ class MarkStudio:
         self.source = MARKS#The file that is currently open.
         self.students = []
         self.open_file(MARKS if MARKS.exists() else MARKS.with_suffix(".json"))
+
+    #It plays the click sound when a button is pressed (but not when the button is disabled).
+    #play() carries on in the background, so it never slows the program down.
+    def click(self, event):
+        w = event.widget
+        if CLICK and w.winfo_class() in ("TButton", "Radiobutton"):
+            disabled = w.instate(["disabled"]) if isinstance(w, ttk.Widget) else False
+            if not disabled:
+                CLICK.play()
 
     #It loads a marks file. If no path is given it opens a file chooser so the user can pick one.
     def open_file(self, path=None):
@@ -246,21 +290,27 @@ class MarkStudio:
 
     #It opens the pop-up window used to add a student, or update one if a student is passed in.
     def edit(self, student=None):
-        dialog = tk.Toplevel(self.root, padx=16, pady=12, bg=PAPER)
-        dialog.title("Update student" if student else "Add student")
+        dialog = tk.Toplevel(self.root, bg=PAPER)
+        title = "Update student" if student else "Add student"
+        dialog.title(title)
         dialog.transient(self.root)
         dialog.grab_set()#Stops the user clicking the main window until this one is closed.
+        dialog.resizable(False, False)
+        #The pop-up gets a blue header like the main window, and the form goes in a padded frame underneath.
+        tk.Label(dialog, text=title, font=("Georgia", 16, "italic"), bg=OCEAN, fg=PAPER, pady=10).pack(fill="x")
+        body = tk.Frame(dialog, bg=PAPER, padx=24, pady=16)
+        body.pack()
         values = (student.number, student.name, *student.marks, student.exam) if student else ("",)*6
         entries = []
         for row, (label, value) in enumerate(zip(("Number (1000–9999)", "Name", "Course 1 /20",
                                                   "Course 2 /20", "Course 3 /20", "Exam /100"), values)):
-            tk.Label(dialog, text=label, bg=PAPER, fg=INK).grid(row=row, column=0, sticky="w")
-            entry = ttk.Entry(dialog)
-            entry.grid(row=row, column=1, pady=3)
+            tk.Label(body, text=label, bg=PAPER, fg=INK, font=("Segoe UI", 10, "bold")).grid(row=row, column=0, sticky="w", padx=(0, 14))
+            entry = ttk.Entry(body, width=26, font=("Segoe UI", 11))
+            entry.grid(row=row, column=1, pady=4)
             entry.insert(0, value)
             entries.append(entry)
-        error = tk.Label(dialog, bg=PAPER, fg="#983f30", wraplength=300)
-        error.grid(row=6, columnspan=2)
+        error = tk.Label(body, bg=PAPER, fg=CORAL, wraplength=340, font=("Segoe UI", 9, "bold"))
+        error.grid(row=6, columnspan=2, pady=(6, 0))
 
         #It checks what the user typed and saves the student if everything is valid.
         def submit(event=None):
@@ -268,13 +318,18 @@ class MarkStudio:
             try:
                 number = int(code)
                 a, b, c, exam = map(int, scores)
-                if not name or not 1000 <= number <= 9999 or min(a,b,c) < 0 or max(a,b,c) > 20 or not 0 <= exam <= 100:
-                    raise ValueError
             except ValueError:
-                error.config(text="Enter a name and whole numbers within the ranges shown.")
+                error.config(text="The student number and all four marks must be whole numbers.")
                 return
-            if any(s.number == number and s is not student for s in self.students):
-                error.config(text="This student number is already in use.")
+            #Each mistake now gets its own message so the user knows exactly what to fix (the rules are the same as before).
+            problem = ("Please enter the student's name." if not name
+                       else "The student number must be between 1000 and 9999." if not 1000 <= number <= 9999
+                       else "Each course mark must be between 0 and 20." if min(a,b,c) < 0 or max(a,b,c) > 20
+                       else "The exam mark must be between 0 and 100." if not 0 <= exam <= 100
+                       else "This student number is already in use." if any(s.number == number and s is not student for s in self.students)
+                       else None)
+            if problem:
+                error.config(text=problem)
                 return
             record = Student(number, name, (a,b,c), exam)
             #When updating, the old record is swapped for the new one. When adding, it goes on the end.
@@ -283,11 +338,15 @@ class MarkStudio:
                 self.table.selection_set(str(number))
                 self.table.see(str(number))
                 dialog.destroy()
-        ttk.Button(dialog, text="Save", command=submit).grid(row=7, column=1, sticky="e")
-        ttk.Button(dialog, text="Cancel", command=dialog.destroy).grid(row=7, column=0, sticky="w")
+        ttk.Button(body, text="Save", style="Heat.TButton", cursor="hand2", command=submit).grid(row=7, column=1, sticky="e", pady=(10, 0))
+        ttk.Button(body, text="Cancel", style="Soft.TButton", cursor="hand2", command=dialog.destroy).grid(row=7, column=0, sticky="w", pady=(10, 0))
         dialog.bind("<Return>", submit)#Enter saves and Escape cancels.
         dialog.bind("<Escape>", lambda _: dialog.destroy())
         entries[0].focus_set()
+        #This puts the pop-up in the middle of the main window.
+        dialog.update_idletasks()
+        dialog.geometry(f"+{self.root.winfo_x() + (self.root.winfo_width() - dialog.winfo_width()) // 2}"
+                        f"+{self.root.winfo_y() + (self.root.winfo_height() - dialog.winfo_height()) // 2}")
 
     #It asks for confirmation and then deletes the selected student.
     def delete(self):
