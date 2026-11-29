@@ -1,4 +1,4 @@
-"""Heat Sheet - Student Marks Manager (Part 2: improvements and new features). Run with Python 3.
+"""Heat Sheet - Student Marks Manager (Part 3: final version). Run with Python 3.
 Reads studentMarks.txt and keeps a JSON copy of it in the same folder."""
 import csv
 import json
@@ -26,6 +26,16 @@ try:
 except Exception as error:
     CLICK = None
     print("Click sound unavailable:", error)
+
+
+#This makes a window fade in smoothly (about 0.16 seconds). If the computer can't do transparency it just skips it.
+def fade_in(win, step=0):
+    try:
+        win.attributes("-alpha", min(1, step / 8))
+    except tk.TclError:
+        return
+    if step < 8:
+        win.after(20, fade_in, win, step + 1)
 
 
 #This class stores everything about one student.
@@ -115,8 +125,8 @@ class MarkStudio:
     def __init__(self, root):
         self.root = root
         root.title("Heat Sheet · Student marks")
-        root.geometry("800x570")
-        root.minsize(600, 390)
+        root.geometry("860x620")
+        root.minsize(640, 430)
         root.configure(bg=PAPER)
 
         #This sets the window icon (top-left of the title bar). True makes the pop-up windows use it too.
@@ -143,47 +153,64 @@ class MarkStudio:
         button_style("Gold.TButton", GOLD, INK, "#ffeab8")#Open file button (sits on the dark header).
         button_style("Soft.TButton", FOAM, INK, "#bfdcd3")#Reload and Cancel buttons.
         button_style("Danger.TButton", CORAL, PAPER, "#b5503f")#Delete button.
-        style.configure("Heat.Treeview", font=("Segoe UI", 11), rowheight=32,
+
+        #The Class / Highest / Lowest buttons. The selected one turns blue so you can see which view you're on.
+        style.configure("Seg.Toolbutton", background=FOAM, foreground=INK, font=("Segoe UI", 10, "bold"),
+                        padding=(18, 6), borderwidth=0, relief="flat", focuscolor=FOAM)
+        style.map("Seg.Toolbutton", background=[("selected", OCEAN), ("active", "#bfdcd3")],
+                  foreground=[("selected", PAPER)])
+
+        #The table now has taller rows and blue headings so it's easier to read.
+        style.configure("Heat.Treeview", font=("Segoe UI", 11), rowheight=34,
                         background=PAPER, fieldbackground=PAPER, foreground=INK, borderwidth=0)
-        style.configure("Heat.Treeview.Heading", background=FOAM, foreground=INK, relief="flat")
+        style.configure("Heat.Treeview.Heading", background=OCEAN, foreground=PAPER, relief="flat",
+                        font=("Segoe UI", 10, "bold"), padding=(8, 8))
+        style.map("Heat.Treeview.Heading", background=[("active", "#1d7a82")])
         style.map("Heat.Treeview", background=[("selected", OCEAN)], foreground=[("selected", PAPER)])
+        style.configure("Vertical.TScrollbar", troughcolor=PAPER, background=FOAM, bordercolor=PAPER, arrowcolor=OCEAN)
+        style.configure("TCombobox", padding=5, fieldbackground="white")
 
         #The blue bar at the top with the little wave logo, the title and the file buttons.
-        mast = tk.Frame(root, bg=OCEAN, padx=20, pady=12)
+        mast = tk.Frame(root, bg=OCEAN, padx=24, pady=14)
         mast.pack(fill="x")
         wave = tk.Canvas(mast, width=44, height=36, bg=OCEAN, highlightthickness=0)
         wave.pack(side="left", padx=(0, 10))
         for y in (9, 17, 25):#Draws three wavy lines.
             wave.create_line(1,y+3, 10,y+3, 20,y-7, 28,y+4, 42,y+3,
                              smooth=True, fill="#ffdc91", width=2)
-        tk.Label(mast, text="Heat Sheet", font=("Georgia", 25, "italic"),
-                 bg=OCEAN, fg=PAPER).pack(side="left")
+        titles = tk.Frame(mast, bg=OCEAN)#Holds the title with a small subtitle under it.
+        titles.pack(side="left")
+        tk.Label(titles, text="Heat Sheet", font=("Georgia", 25, "italic"),
+                 bg=OCEAN, fg=PAPER).pack(anchor="w")
+        tk.Label(titles, text="STUDENT MARKS MANAGER", font=("Segoe UI", 8, "bold"),
+                 bg=OCEAN, fg=GOLD).pack(anchor="w")
         ttk.Button(mast, text="Open file…", style="Gold.TButton", cursor="hand2", command=self.open_file).pack(side="right")
         ttk.Button(mast, text="Reload", style="Soft.TButton", cursor="hand2",
-                   command=lambda: self.open_file(self.source)).pack(side="right", padx=6)
+                   command=lambda: self.open_file(self.source)).pack(side="right", padx=8)
+        tk.Frame(root, bg=GOLD, height=3).pack(fill="x")#A thin gold line under the header.
 
         #The row under the header: Class / Highest / Lowest buttons and the drop-down to pick one student.
-        bar = tk.Frame(root, bg=PAPER, padx=16, pady=12)
+        bar = tk.Frame(root, bg=PAPER, padx=20, pady=14)
         bar.pack(fill="x")
         self.mode = tk.StringVar(value="Class")#Stores which view is selected.
         for mode in ("Class", "Highest", "Lowest"):
-            tk.Radiobutton(bar, text=mode, variable=self.mode, value=mode, indicatoron=False,
-                           command=self.render, bg=PAPER, fg=INK, selectcolor=FOAM,
-                           relief="flat", padx=10, pady=4).pack(side="left")
-        self.picker = ttk.Combobox(bar, state="readonly", width=22)
+            ttk.Radiobutton(bar, text=mode, variable=self.mode, value=mode, style="Seg.Toolbutton",
+                            cursor="hand2", command=self.render).pack(side="left", padx=(0, 2))
+        self.picker = ttk.Combobox(bar, state="readonly", width=24, font=("Segoe UI", 10))
         self.picker.pack(side="right")
         self.picker.bind("<<ComboboxSelected>>", self.individual)
 
         #The table that shows the students. Clicking a heading sorts by that column.
         sheet = tk.Frame(root, bg=PAPER)
-        sheet.pack(fill="both", expand=True, padx=16)
+        sheet.pack(fill="both", expand=True, padx=20)
         headings = ("Student", "Number", "Course /60", "Exam /100", "Overall", "Grade")
         self.table = ttk.Treeview(sheet, columns=headings, show="headings", selectmode="browse", style="Heat.Treeview")
         self.sort_column, self.descending = None, False#Which column is sorted and whether it's backwards.
-        for col, width in zip(headings, (160, 68, 78, 78, 66, 50)):
+        for col, width in zip(headings, (180, 74, 84, 84, 74, 56)):
             anchor = "w" if col == "Student" else "center"
             self.table.heading(col, text=col, anchor=anchor, command=lambda key=col: self.sort(key))
-            self.table.column(col, width=width, minwidth=width//2, anchor=anchor)
+            self.table.column(col, width=width, minwidth=width//2, anchor=anchor,
+                              stretch=col == "Student")#Only the name column stretches, so the table fills the window neatly.
         scroll = ttk.Scrollbar(sheet, command=self.table.yview)
         scroll.pack(side="right", fill="y")
         self.table.configure(yscrollcommand=scroll.set)
@@ -192,12 +219,14 @@ class MarkStudio:
         self.table.bind("<<TreeviewSelect>>", self.details)
 
         #The strip under the table that shows the selected student's marks in full.
-        self.detail = tk.Label(root, bg=FOAM, fg=INK, anchor="w", padx=16, pady=7)
-        self.detail.pack(fill="x", padx=16)
+        self.detail = tk.Label(root, bg=FOAM, fg=INK, anchor="w", justify="left", padx=18, pady=10, font=("Segoe UI", 11))
+        self.detail.pack(fill="x", padx=20, pady=(10, 0))
+        #If the window is narrow the text wraps onto a second line instead of being cut off.
+        self.detail.bind("<Configure>", lambda e: self.detail.config(wraplength=e.width - 36))
 
         #The Add / Update / Delete buttons. They start disabled until a file is loaded or a student is selected.
         actions = tk.Frame(root, bg=PAPER)
-        actions.pack(fill="x", padx=16, pady=(6, 0))
+        actions.pack(fill="x", padx=20, pady=(10, 0))
         self.buttons = []
         for title, action, look in (("Add student", self.edit, "Heat.TButton"),
                                     ("Update selected", lambda: self.edit(self.selected()), "Heat.TButton"),
@@ -207,20 +236,19 @@ class MarkStudio:
             self.buttons.append(button)
 
         #The line at the bottom with the file name, number of students and the class average.
-        self.summary = tk.Label(root, bg=PAPER, fg=OCEAN, anchor="w", padx=16, pady=8)
+        self.summary = tk.Label(root, bg=PAPER, fg=OCEAN, anchor="w", padx=20, pady=12, font=("Segoe UI", 10, "bold"))
         self.summary.pack(fill="x")
         self.source = MARKS#The file that is currently open.
         self.students = []
         self.open_file(MARKS if MARKS.exists() else MARKS.with_suffix(".json"))
+        fade_in(root)#The window fades in when the program starts.
 
     #It plays the click sound when a button is pressed (but not when the button is disabled).
     #play() carries on in the background, so it never slows the program down.
     def click(self, event):
         w = event.widget
-        if CLICK and w.winfo_class() in ("TButton", "Radiobutton"):
-            disabled = w.instate(["disabled"]) if isinstance(w, ttk.Widget) else False
-            if not disabled:
-                CLICK.play()
+        if CLICK and w.winfo_class() in ("TButton", "TRadiobutton") and not w.instate(["disabled"]):
+            CLICK.play()
 
     #It loads a marks file. If no path is given it opens a file chooser so the user can pick one.
     def open_file(self, path=None):
@@ -234,7 +262,7 @@ class MarkStudio:
                 self.source = path
                 self.load(students, path.name)
             except (ValueError, OSError, csv.Error, TypeError, KeyError) as err:
-                messagebox.showerror("Could not open class", str(err), parent=self.root)
+                messagebox.showerror("Could not open class", f"{err}\n\nNo changes were made.", parent=self.root)
 
     #It stores the loaded students, updates the summary line and the drop-down, then shows the table.
     def load(self, students, source):
@@ -347,12 +375,13 @@ class MarkStudio:
         dialog.update_idletasks()
         dialog.geometry(f"+{self.root.winfo_x() + (self.root.winfo_width() - dialog.winfo_width()) // 2}"
                         f"+{self.root.winfo_y() + (self.root.winfo_height() - dialog.winfo_height()) // 2}")
+        fade_in(dialog)
 
     #It asks for confirmation and then deletes the selected student.
     def delete(self):
         student = self.selected()
-        if student and messagebox.askyesno("Delete record", f"Delete {student.name} (#{student.number})?",
-                                           parent=self.root):
+        if student and messagebox.askyesno("Delete record", f"Delete {student.name} (#{student.number})?\n\nThis removes the student from the class file and cannot be undone.",
+                                           icon="warning", parent=self.root):
             self.save([s for s in self.students if s is not student])
 
     #It fills the table with the right students for the current view (Class, Highest, Lowest or one student).
