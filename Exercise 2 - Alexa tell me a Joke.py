@@ -1,4 +1,3 @@
-
 import os
 import math
 import time
@@ -9,6 +8,7 @@ import random #will allow us to select a random joke.
 
 # LIBRARIES (install with:  pip install pygame pillow)
 #Pillow is used to resize the images smoothly (needed for full-screen) and to load the window icon.
+# Reference: Python Software Foundation (n.d.). importlib — The implementation of import. https://docs.python.org/3/library/importlib.html
 import importlib
 
 try:
@@ -28,6 +28,7 @@ except ModuleNotFoundError as error:
     raise
 
 #NEW - makes every file name below (images, sounds, font, jokes) load from the folder this script is in.
+# Reference: Python Software Foundation (n.d.). os.path — Common pathname manipulations. https://docs.python.org/3/library/os.path.html
 os.chdir(os.path.dirname(os.path.abspath(__file__)))
 
 #Creates the main application window.
@@ -58,6 +59,7 @@ HOVER_COLOR_ON_BLACK = "#ff4d00"#Hover text colour for the black buttons on page
 #Helper functions for the backgrounds and the image-buttons.
 
 #Scales a number from the 1440x810 image size to the window size.
+# Reference: Python Software Foundation (n.d.). Tkinter — Python interface to Tcl/Tk. https://docs.python.org/3/library/tkinter.html
 def s(value):
     return int(round(value * SCALE))
 
@@ -66,6 +68,7 @@ def fs(size):
     return max(6, int(round(size * SCALE / REF_SCALE)))
 
 #Loads a background image.
+# Reference: Pillow (n.d.). Image module — Opening, converting and resizing images. https://pillow.readthedocs.io/en/stable/reference/Image.html
 def loadBackground(filename):
     image = Image.open(filename).convert("RGB")
     if image.size != (DESIGN_W, DESIGN_H):
@@ -73,6 +76,8 @@ def loadBackground(filename):
     return image
 
 #Cuts the button-shaped area out of the background im so the real Tkinter button looks like part of the picture.
+# Reference: Pillow (n.d.). Image module — Cropping and resizing images. https://pillow.readthedocs.io/en/stable/reference/Image.html
+# Reference: Pillow (n.d.). ImageTk module — Creating Tkinter-compatible image objects. https://pillow.readthedocs.io/en/stable/reference/ImageTk.html
 def cropButtonImage(background, x1, y1, x2, y2):
     width, height = max(1, s(x2) - s(x1)), max(1, s(y2) - s(y1))
     piece = background.crop((x1, y1, x2, y2)).resize((width, height), Image.LANCZOS)
@@ -80,6 +85,7 @@ def cropButtonImage(background, x1, y1, x2, y2):
 
 
 #Window icon
+# Reference: Pillow (n.d.). ImageDraw module — Drawing and flood-filling image areas. https://pillow.readthedocs.io/en/stable/reference/ImageDraw.html
 try:
     icon_source = Image.open("pixel-brush-icon.png").convert("RGBA")
     #Turn the plain white outside background transparent so the icon doesn't look like a white box.
@@ -96,6 +102,8 @@ except Exception as error:
 
 
 #Sound: background music + button sounds
+# Reference: Pygame (n.d.). pygame.mixer — Sound effects and audio playback. https://www.pygame.org/docs/ref/mixer.html
+# Reference: Pygame (n.d.). pygame.mixer.music — Music playback. https://www.pygame.org/docs/ref/music.html
 music_volume = 0.5#Starting volumes (0.0 - 1.0). The sliders show these values at the start.
 sfx_volume = 0.7
 hover_sound = None
@@ -136,6 +144,7 @@ def playClick():
 
 
 #Custom font (kongtext.ttf) - which i used ONLY for the jokes and punchlines
+# Reference: Pillow (n.d.). ImageFont module — Loading TrueType fonts. https://pillow.readthedocs.io/en/stable/reference/ImageFont.html
 def loadCustomFont(path):
     path = os.path.abspath(path)
     family = "Kongtext"
@@ -201,6 +210,7 @@ punchline_visible = False
 
 
 #Reads the jokes from the text file.
+# Reference: Python Software Foundation (n.d.). Python tutorial — Reading and writing files. https://docs.python.org/3/tutorial/inputoutput.html
 file = open("randomJokes.txt", "r")#Python opens "randomJokes.txt" to read its contents.
 jokes = file.readlines()#This reads the file and stores each line.
 file.close()#This closes the file after we've finished reading it.
@@ -234,6 +244,7 @@ def easeOutBounce(t):
     return n1 * t * t + 0.984375
 
 #Moves a text item from y_from to y_to. It is time-based, so it stays smooth on slow and fast computers.
+# Reference: Python Software Foundation (n.d.). time — Time access and conversions (perf_counter). https://docs.python.org/3/library/time.html
 def tweenY(item, y_from, y_to, duration, easing, done=None):
     if item in anim_jobs:
         root.after_cancel(anim_jobs.pop(item))
@@ -283,6 +294,7 @@ def stepParticles():
         particle_job = root.after(16, stepParticles)
 
 #A burst of little pixel squares from the given point.
+# Reference: Python Software Foundation (n.d.). random — Generate pseudo-random numbers (uniform and randint). https://docs.python.org/3/library/random.html
 def burst(x, y, count=22):
     size = max(3, s(9))
     for _ in range(count):
@@ -320,6 +332,7 @@ def placeJokeText():
 
 
 #This function selects a random joke from the list.
+# Reference: Python Software Foundation (n.d.). random — Generate pseudo-random numbers (choice). https://docs.python.org/3/library/random.html
 def selectJoke():
     global setup, punchline
 
@@ -340,8 +353,9 @@ def tellJoke():
     joke_canvas.itemconfig(setup_text, text=setup)
     joke_canvas.itemconfig(punchline_text, text="")
     setup_y, _ = jokeTargets()
-    #The setup drops in from above and bounces into position.
-    tweenY(setup_text, -textHeight(setup_text), setup_y, 750, easeOutBounce)
+    #The setup drops in from above, bounces, then a confetti burst plays.
+    tweenY(setup_text, -textHeight(setup_text), setup_y, 750, easeOutBounce,
+           done=lambda: burst(joke_w / 2, setup_y))
 
 
 #This function displays the punchline of the selected joke.
@@ -526,6 +540,7 @@ sfx_scale.set(int(sfx_volume * 100))
 
 #Re-lays out everything whenever the window size changes.
 #The 16:9 picture is scaled as large as possible and kept centred, so the buttons always line up with it.
+# Reference: Python Software Foundation (n.d.). Tkinter — Events and the Configure event. https://docs.python.org/3/library/tkinter.html
 
 last_size = (0, 0)
 resize_job = None

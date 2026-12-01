@@ -1,3 +1,4 @@
+
 import os, sys
 import tkinter as tk
 import random
@@ -5,6 +6,8 @@ from PIL import Image, ImageTk, ImageFont, ImageDraw #Pillow (pip install pillow
 import pygame #music and sound effects.
 
 os.chdir(os.path.dirname(os.path.abspath(__file__))) #makes the pictures, sounds and fonts load from this script's folder.
+# Reference: Python Software Foundation (n.d.). os.path — Common pathname manipulations.
+# https://docs.python.org/3/library/os.path.html
 
 # All the Variables used to keep track of the quiz.
 difficulty = "" #This variable will store the player's chosen difficulty.
@@ -26,6 +29,8 @@ BACKGROUNDS = {1: "Math-Quiz_first-page.png", 2: "Math-Quiz_second-page.png", 3:
                4: "Math-Quiz_fourth-page.png", 5: "Math-Quiz_fifth-page.png", 6: "Math-Quiz_fifth-page.png"}
 
 #Creates the main application window.
+# Reference: Python Software Foundation (n.d.). tkinter — Python interface to Tcl/Tk.
+# https://docs.python.org/3/library/tkinter.html
 root = tk.Tk()#Creates the window.
 root.title("Math Challenge")#Used to display Math challenge at the top of the window.
 root.geometry("960x540")#Creates the window with how many pixels.
@@ -33,6 +38,10 @@ root.minsize(480, 270)
 root.configure(bg=SAND)
 
 #Window icon. thumbnail() shrinks the picture to a suitable icon size; icon_photo must stay stored so it isn't deleted.
+# Reference: Pillow (n.d.). Image Module — Opening, Converting and Resizing Images.
+# https://pillow.readthedocs.io/en/stable/reference/Image.html
+# Reference: Pillow (n.d.). ImageTk Module — Creating Tkinter PhotoImage Objects.
+# https://pillow.readthedocs.io/en/stable/reference/ImageTk.html
 try:
     icon = Image.open("Easyboard-removebg-preview.png").convert("RGBA")
     icon.thumbnail((64, 64))
@@ -42,6 +51,8 @@ except Exception as error:
     print("Could not load the window icon:", error)
 
 #Loads a font file so Tkinter can use it. Windows registers it for this program only.
+# Reference: Pillow (n.d.). ImageFont Module — Loading TrueType Fonts.
+# https://pillow.readthedocs.io/en/stable/reference/ImageFont.html
 def loadFont(path):
     path = os.path.abspath(path)
     try:
@@ -62,6 +73,10 @@ FONT = loadFont("Matcha_World.ttf") #Used for all the text (chunky and rounded, 
 BUTTON_FONT = loadFont("Starborn.ttf") #Used for all the buttons.
 
 #Sounds. Music loops forever with play(-1); the two sound effects are played when needed.
+# Reference: Pygame (n.d.). pygame.mixer — Sound Effects and Audio Playback.
+# https://www.pygame.org/docs/ref/mixer.html
+# Reference: Pygame (n.d.). pygame.mixer.music — Music Playback and Looping.
+# https://www.pygame.org/docs/ref/music.html
 pygame.mixer.init()
 pygame.mixer.music.load("Fortnite_Coral_Chorus.mp3")
 pygame.mixer.music.play(-1)
@@ -148,6 +163,8 @@ def feedback(text, color=RED):
 
 #Paints the beach-style panels onto the page 5/6 picture (before it is resized), so the labels and
 #buttons that are cut out of this picture blend in perfectly at every window size.
+# Reference: Pillow (n.d.). ImageDraw Module — Drawing Shapes and Text on Images.
+# https://pillow.readthedocs.io/en/stable/reference/ImageDraw.html
 def decorate(image, number):
     d = ImageDraw.Draw(image)
     d.rounded_rectangle((490, 348, 1450, 748), 60, fill="#d9a85f") #Shadow of the question card.
@@ -215,6 +232,8 @@ def shake(step=0):
         answer_entry.place_configure(x=x)
 
 #Resizes the background and repositions every widget for the current page and window size.
+# Reference: Python Software Foundation (n.d.). Tkinter — Events and Widget Geometry Management.
+# https://docs.python.org/3/library/tkinter.html
 def layout():
     global scale, left, top, bg_photo, shown, fade_job
     w, h = screen.winfo_width(), screen.winfo_height()
@@ -223,7 +242,7 @@ def layout():
     if fade_job: #A resize during a page fade simply finishes the fade.
         root.after_cancel(fade_job)
         fade_job = None
-    scale = min(w / DESIGN_W, h / DESIGN_H) 
+    scale = min(w / DESIGN_W, h / DESIGN_H)
     left, top = (w - DESIGN_W * scale) / 2, (h - DESIGN_H * scale) / 2
     source = getSource(page)
     shown = source.resize((round(DESIGN_W * scale), round(DESIGN_H * scale)), Image.LANCZOS)
@@ -237,7 +256,7 @@ def layout():
         x1, y1, x2, y2 = box[page] if isinstance(box, dict) else box
         size = size[page] if isinstance(size, dict) else size
         bw, bh = round((x2 - x1) * scale), round((y2 - y1) * scale)
-        widget.config(font=(BUTTON_FONT if isinstance(widget, tk.Button) else FONT, -max(8, round(size * scale)), "normal")) 
+        widget.config(font=(BUTTON_FONT if isinstance(widget, tk.Button) else FONT, -max(8, round(size * scale)), "normal"))
         if isinstance(widget, tk.Button):
             widget.config(fg=widget.normal_color)
         if not isinstance(widget, tk.Entry):
@@ -328,6 +347,8 @@ def startQuiz():
     displayProblem()
 
 #It generates random numbers depending on the selected difficulty.
+# Reference: Python Software Foundation (n.d.). random — Generate pseudo-random numbers.
+# https://docs.python.org/3/library/random.html
 def randomInt():
     if difficulty == "Easy":
         return random.randint(1, 9) #It generates a random number between 1 and 9, same for the other two.
@@ -350,9 +371,9 @@ def displayProblem():
     #Makes the player move to the next question
     question_number += 1
 
-    #It allow the player to answer the new question 
+    #It allow the player to answer the new question
     question_finished = False
-   
+
     #It choose's an operation and calculate the correct answer as well
     decideOperation()
     calculateAnswer()
@@ -377,7 +398,7 @@ def calculateAnswer():
 
     #It tells us that if the operation is +, Python adds the two numbers, and then stores it correct answer.
     if operation == "+":
-        correct_answer = num1 + num2 
+        correct_answer = num1 + num2
 
     #It tells us that if the operation is -, Python subtracts the two numbers, and then stores it correct answer.
     elif operation == "-":
@@ -401,7 +422,7 @@ def isCorrect():
 
     #It check's if the answer box is not empty
     if user_answer == "":
-        feedback("Please enter an answer!") 
+        feedback("Please enter an answer!")
         return #stops the function if no answer was entered.
 
     #It make's sure the answer is a valid number.
@@ -438,7 +459,7 @@ def isCorrect():
         if attempts < 2:
             feedback("Incorrect! Try again. One attempt left!")
             answer_entry.select_range(0, tk.END)
-            
+
         else:
             #Finish the question when both attempts are used.
             question_finished = True
@@ -495,7 +516,7 @@ def playAgain():
     displayMenu()#Back to the difficulty page (page 2).
 
 
-#All the TKinter buttons. In Tkinter, we use tk.Button() to create a button. 
+#All the TKinter buttons. In Tkinter, we use tk.Button() to create a button.
 
 #Page 1 - Start, over the red button shape.
 start_button = addWidget(makeButton("Start", displayMenu), (1,), (728, 764, 1198, 885), 46)
@@ -524,4 +545,6 @@ screen.bind("<Configure>", onResize)
 showPage(1)
 
 #root.mainloop() starts the window and keeps it running, thats why it's at the end of the whole code.
+# Reference: Python Software Foundation (n.d.). Tkinter — Mainloop and Event Handling.
+# https://docs.python.org/3/library/tkinter.html
 root.mainloop()

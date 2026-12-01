@@ -10,6 +10,8 @@ from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
 #The marks file is in the same folder as this script, so it works wherever the program is launched from.
+# Reference: Python Software Foundation (n.d.). 
+# pathlib — Object-oriented filesystem paths. https://docs.python.org/3/library/pathlib.html
 MARKS = Path(__file__).resolve().with_name("studentMarks.txt")
 HERE = MARKS.parent#The script's folder. The icon and sound are loaded from here too.
 
@@ -18,6 +20,7 @@ PAPER, INK, OCEAN, FOAM = "#fffaf0", "#12383e", "#145d64", "#d7ebe5"
 GOLD, CORAL = "#ffdc91", "#983f30"#Two extra colours from the logo and the error text, used for buttons.
 
 #This loads the click sound with pygame (pip install pygame).
+# Reference: Pygame (n.d.). pygame.mixer — Sound effects and audio playback. https://www.pygame.org/docs/ref/mixer.html
 #If pygame isn't installed or the file is missing the program still runs, it just has no sound.
 try:
     import pygame
@@ -29,6 +32,7 @@ except Exception as error:
 
 
 #This makes a window fade in smoothly (about 0.16 seconds). If the computer can't do transparency it just skips it.
+# Reference: Python Software Foundation (n.d.). Tkinter — Universal widget methods (after). https://docs.python.org/3/library/tkinter.html
 def fade_in(win, step=0):
     try:
         win.attributes("-alpha", min(1, step / 8))
@@ -63,6 +67,9 @@ class Student:
 
 
 #It reads a marks file (.txt or .json) and turns every record into a Student.
+# Reference: Python Software Foundation (n.d.). pathlib — Reading and writing files. https://docs.python.org/3/library/pathlib.html
+# Reference: Python Software Foundation (n.d.). csv — CSV file reading and writing. https://docs.python.org/3/library/csv.html
+# Reference: Python Software Foundation (n.d.). json — JSON encoder and decoder. https://docs.python.org/3/library/json.html
 #If anything in the file is wrong it raises a ValueError with a message the user can understand.
 def read_class(path):
     text = path.read_text(encoding="utf-8-sig")#utf-8-sig gets rid of the hidden marker some editors put at the start.
@@ -100,6 +107,7 @@ def read_class(path):
 
 
 #It saves text to a file safely. It writes to a temporary file first and then swaps it in,
+# Reference: Python Software Foundation (n.d.). tempfile — Generate temporary files and directories. https://docs.python.org/3/library/tempfile.html
 #so the real file can't end up half written if something goes wrong.
 def write_text(path, content):
     data = content.encode("utf-8")
@@ -115,6 +123,8 @@ def write_text(path, content):
 
 
 #It keeps the JSON copy of the marks up to date (it sits next to the txt file).
+# Reference: Python Software Foundation (n.d.). dataclasses — asdict(). https://docs.python.org/3/library/dataclasses.html
+# Reference: Python Software Foundation (n.d.). json — json.dumps(). https://docs.python.org/3/library/json.html
 def sync_json(students):
     write_text(MARKS.with_suffix(".json"), json.dumps([asdict(s) for s in students],
                ensure_ascii=False, indent=2) + "\n")
@@ -201,6 +211,7 @@ class MarkStudio:
         self.picker.bind("<<ComboboxSelected>>", self.individual)
 
         #The table that shows the students. Clicking a heading sorts by that column.
+# Reference: Python Software Foundation (n.d.). tkinter.ttk — Treeview widget. https://docs.python.org/3/library/tkinter.ttk.html
         sheet = tk.Frame(root, bg=PAPER)
         sheet.pack(fill="both", expand=True, padx=20)
         headings = ("Student", "Number", "Course /60", "Exam /100", "Overall", "Grade")
@@ -251,6 +262,7 @@ class MarkStudio:
             CLICK.play()
 
     #It loads a marks file. If no path is given it opens a file chooser so the user can pick one.
+# Reference: Python Software Foundation (n.d.). tkinter.filedialog — File selection dialogs. https://docs.python.org/3/library/dialog.html
     def open_file(self, path=None):
         path = path or filedialog.askopenfilename(filetypes=[("Marks files", "*.txt *.json"), ("All files", "*")])
         if path:
@@ -280,6 +292,8 @@ class MarkStudio:
         self.render()
 
     #It sorts the table by the clicked column. Clicking the same column again reverses the order.
+# Reference: Python Software Foundation (n.d.). 
+# Built-in functions — sorted(). https://docs.python.org/3/library/functions.html#sorted
     def sort(self, column):
         self.descending = self.sort_column == column and not self.descending
         self.sort_column = column
@@ -317,6 +331,8 @@ class MarkStudio:
         return True
 
     #It opens the pop-up window used to add a student, or update one if a student is passed in.
+# Reference: Python Software Foundation (n.d.). 
+# Tkinter — Toplevel windows and grab_set(). https://docs.python.org/3/library/tkinter.html
     def edit(self, student=None):
         dialog = tk.Toplevel(self.root, bg=PAPER)
         title = "Update student" if student else "Add student"
